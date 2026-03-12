@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Subscription Payment</title>
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+</head>
+
+<body>
+
+<h2>Subscription Payment</h2>
+
+<div id="priceSummary"></div>
+
+<button id="payBtn">Create Subscription & Pay</button>
+
+<script>
+
+document.getElementById("payBtn").onclick = async function () {
+
+    // STEP 1 — Create Subscription + Razorpay Order
+    const response = await fetch("http://127.0.0.1:8000/subscriptions/", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            sub_id: "TN001",
+            plan_id: "PLN000003",
+            selected_resume_credits: 1,
+            selected_job_post_credits: 51,
+            selected_login_credits: 1
+        })
+    });
+
+    if (!response.ok) {
+        const text = await response.text();
+        console.error(text);
+        alert("Failed to create subscription");
+        return;
+    }
+
+    const data = await response.json();
+    console.log("Subscription Response:", data);
+
+    const subscription = data.subscription;
+
+    // Show price summary
+    document.getElementById("priceSummary").innerHTML = `
+        <p><strong>Subscription ID:</strong> ${subscription.subscription_id}</p>
+        <p><strong>Total Price:</strong> ₹${subscription.calculated_price}</p>
+    `;
+
+    // STEP 2 — Razorpay Checkout
+    var options = {
+
+        key: data.razorpay_key,
+
+        order_id: data.razorpay_order_id,
+
+        amount: data.razorpay_amount,
+
+        currency: data.razorpay_currency,
+
+        name: "RobnGrab Subscription",
+
+        description: "Subscription Payment",
+
+        handler: async function (response) {
+
+            console.log("Payment Success:", response);
+
+            // STEP 3 — Verify Payment
+            const verifyRes = await fetch("http://127.0.0.1:8000/payments/verify", {
+
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "application/json"
+                },
+
+                body: JSON.stringify({
+
+                    subscription_id: subscription.subscription_id,
+
+                    razorpay_order_id: response.razorpay_order_id,
+
+                    razorpay_payment_id: response.razorpay_payment_id,
+
+                    razorpay_signature: response.razorpay_signature
+
+                })
+
+            });
+
+            const verifyData = await verifyRes.json();
+
+            console.log("Verify Response:", verifyData);
+
+            if (!verifyRes.ok) {
+                alert("Payment verification failed");
+                return;
+            }
+
+            alert("Payment Successful! Subscription Activated ✅");
+
+        },
+
+        theme: {
+            color: "#3399cc"
+        }
+
+    };
+
+    var rzp = new Razorpay(options);
+
+    rzp.on("payment.failed", function (response) {
+
+        console.log("Payment Failed:", response);
+
+        alert("Payment Failed: " + response.error.description);
+
+    });
+
+    rzp.open();
+};
+
+</script>
+
+</body>
+</html>
